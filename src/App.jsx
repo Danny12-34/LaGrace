@@ -1,0 +1,115 @@
+import React, { useEffect, useState } from "react";
+import { Building2 } from "lucide-react";
+import AuthPage from "./AuthPage.jsx";
+import LandingPage from "./LandingPage.jsx";
+import OwnerDashboard from "./OwnerDashboard.jsx";
+
+const API_URL = import.meta.env.VITE_API_URL || "/api";
+
+function App() {
+  const [path, setPath] = useState(window.location.pathname);
+  const [user, setUser] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [sessionError, setSessionError] = useState("");
+
+  function navigate(nextPath) {
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, "", nextPath);
+    }
+    setPath(nextPath);
+  }
+
+  useEffect(() => {
+    function handlePopState() {
+      setPath(window.location.pathname);
+    }
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
+    async function checkSession() {
+      try {
+        const response = await fetch(`${API_URL}/auth/me`, { credentials: "include" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not check your sign-in status.");
+        setUser(data.user);
+      } catch (error) {
+        setSessionError(error.message || "Could not connect to the server.");
+      } finally {
+        setCheckingSession(false);
+      }
+    }
+    checkSession();
+  }, []);
+
+  useEffect(() => {
+    if (!checkingSession && user?.role === "owner" && ["/login", "/signup"].includes(path)) {
+      navigate("/dashboard");
+    }
+  }, [checkingSession, path, user]);
+
+  function handleAuthenticated(authenticatedUser) {
+    setUser(authenticatedUser);
+    setSessionError("");
+    navigate(authenticatedUser.role === "owner" ? "/dashboard" : "/");
+  }
+
+  async function handleSignOut() {
+    try {
+      const response = await fetch(`${API_URL}/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not sign out.");
+      setUser(null);
+      setSessionError("");
+      navigate("/");
+    } catch (error) {
+      setSessionError(error.message || "Could not sign out.");
+    }
+  }
+
+  if (checkingSession) {
+    return (
+      <main className="auth-page auth-loading">
+        <div className="spinner" />
+        <span>Loading La Grâce Apartments...</span>
+      </main>
+    );
+  }
+
+  if (path === "/dashboard" && user?.role === "owner") {
+    return <OwnerDashboard user={user} onSignOut={handleSignOut} />;
+  }
+
+  if (path === "/login" || path === "/signup") {
+    return (
+      <AuthPage
+        mode={path === "/signup" ? "signup" : "login"}
+        onNavigate={navigate}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
+  }
+
+  return (
+    <>
+      {sessionError && (
+        <div className="alert session-alert" role="alert">
+          <span><Building2 size={15} /> {sessionError}</span>
+          <button onClick={() => window.location.reload()}>Retry</button>
+        </div>
+      )}
+      <LandingPage
+        user={user}
+        notice={path === "/dashboard" ? "Owner access is required to open the management dashboard." : ""}
+        onNavigate={navigate}
+        onSignOut={handleSignOut}
+      />
+    </>
+  );
+}
+
+export default App;
