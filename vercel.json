@@ -5,6 +5,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://lagraceapartmentsbackend.vercel.app/api/:path*"
+    },
+    {
       "source": "/login",
       "destination": "/index.html"
     },
