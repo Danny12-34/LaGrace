@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight, Building2, ChevronLeft, ChevronRight, ExternalLink, LogIn, MapPin, Menu, Phone, Send, UserPlus, X } from "lucide-react";
-import apartmentExterior from "../../PHOTOES/OUT3.jpeg";
-import apartmentCourtyard from "../../PHOTOES/OUT2.jpeg";
-import apartmentEntrance from "../../PHOTOES/0UT1.jpeg";
-import apartmentLivingRoom from "../../PHOTOES/INSIDE.jpeg";
-import apartmentLogo from "../../PHOTOES/Logo.jpg";
+import apartmentExterior from "./assets/OUT3.jpeg";
+import apartmentCourtyard from "./assets/OUT2.jpeg";
+import apartmentEntrance from "./assets/0UT1.jpeg";
+import apartmentLivingRoom from "./assets/INSIDE.jpeg";
+import apartmentLogo from "./assets/Logo.jpg";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
 const featuredPhotos = [
