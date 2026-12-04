@@ -103,6 +103,7 @@ function App() {
         </div>
       )}
       <LandingPage
+        page={path === "/about" ? "about" : path === "/contact" ? "contact" : "home"}
         user={user}
         notice={path === "/dashboard" ? "Owner access is required to open the management dashboard." : ""}
         onNavigate={navigate}

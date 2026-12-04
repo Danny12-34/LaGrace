@@ -1,20 +1,37 @@
 import React, { useEffect, useState } from "react";
-import { ArrowRight, Building2, ChevronLeft, ChevronRight, LogIn, MapPin, UserPlus } from "lucide-react";
+import { ArrowRight, Building2, ChevronLeft, ChevronRight, ExternalLink, LogIn, MapPin, Menu, Phone, Send, UserPlus, X } from "lucide-react";
+import apartmentExterior from "../../PHOTOES/OUT3.jpeg";
+import apartmentCourtyard from "../../PHOTOES/OUT2.jpeg";
+import apartmentEntrance from "../../PHOTOES/0UT1.jpeg";
+import apartmentLivingRoom from "../../PHOTOES/INSIDE.jpeg";
+import apartmentLogo from "../../PHOTOES/Logo.jpg";
 
 const API_URL = import.meta.env.VITE_API_URL || "/api";
+const featuredPhotos = [
+  { id: "exterior", name: "A welcoming place to call home", description: "A first look at La Grâce Apartments.", src: apartmentExterior },
+  { id: "courtyard", name: "Room to settle in", description: "A closer look at the apartment community.", src: apartmentCourtyard },
+  { id: "entrance", name: "Come on in", description: "Thoughtful details from the outside in.", src: apartmentEntrance },
+  { id: "living-room", name: "Comfort, right at home", description: "A warm, inviting space made for living.", src: apartmentLivingRoom },
+];
 const imageGroups = [
   { id: "slides", title: "A place to feel at home", description: "Explore our property." },
   { id: "content", title: "Thoughtfully made for living", description: "Discover what makes La Grâce special." },
   { id: "logo", title: "Our property", description: "The La Grâce Apartments identity." },
 ];
 
-function LandingPage({ user, notice, onNavigate, onSignOut }) {
+function LandingPage({ page, user, notice, onNavigate, onSignOut }) {
   const [images, setImages] = useState({ slides: [], content: [], logo: [] });
   const [videos, setVideos] = useState({ slides: [], content: [] });
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [error, setError] = useState("");
+  const [contactForm, setContactForm] = useState({ name: "", message: "" });
+  const [contactSubmitting, setContactSubmitting] = useState(false);
+  const [contactFormError, setContactFormError] = useState("");
+  const [contactFormSuccess, setContactFormSuccess] = useState("");
 
   useEffect(() => {
+    if (page !== "home") return undefined;
     const controller = new AbortController();
     const loadErrors = [];
     async function loadCategory(resource, id) {
@@ -48,13 +65,14 @@ function LandingPage({ user, notice, onNavigate, onSignOut }) {
         }
       });
     return () => controller.abort();
-  }, []);
+  }, [page]);
 
-  const heroItems = [
+  const uploadedHeroItems = [
     ...images.slides.map((image) => ({
       id: image.photo_id,
       name: image.photo_name,
       description: image.description,
+      src: `${API_URL}/images/slides/${image.photo_id}/file`,
       type: "image",
     })),
     ...videos.slides.map((video) => ({
@@ -64,15 +82,28 @@ function LandingPage({ user, notice, onNavigate, onSignOut }) {
       type: "video",
     })),
   ];
+  const heroItems = [
+    ...featuredPhotos.map((photo) => ({ ...photo, type: "image" })),
+    ...uploadedHeroItems,
+  ];
+  const galleryPhotos = [
+    ...featuredPhotos,
+    ...images.content.map((image) => ({
+      id: image.photo_id,
+      name: image.photo_name,
+      description: image.description,
+      src: `${API_URL}/images/content/${image.photo_id}/file`,
+    })),
+  ];
   const hasHeroVideos = videos.slides.length > 0;
 
   useEffect(() => {
-    if (heroItems.length < 2 || hasHeroVideos) return undefined;
+    if (page !== "home" || heroItems.length < 2 || hasHeroVideos) return undefined;
     const intervalId = window.setInterval(() => {
       setActiveSlideIndex((currentIndex) => (currentIndex + 1) % heroItems.length);
     }, 3000);
     return () => window.clearInterval(intervalId);
-  }, [heroItems.length, hasHeroVideos]);
+  }, [page, heroItems.length, hasHeroVideos]);
 
   const logo = images.logo[0];
   const activeSlide = heroItems[activeSlideIndex];
@@ -89,40 +120,213 @@ function LandingPage({ user, notice, onNavigate, onSignOut }) {
     setActiveSlideIndex((currentIndex) => (currentIndex + 1) % heroItems.length);
   }
 
+  function navigateFromMenu(path) {
+    setIsMenuOpen(false);
+    onNavigate(path);
+  }
+
+  function signOutFromMenu() {
+    setIsMenuOpen(false);
+    onSignOut();
+  }
+
+  async function submitContactMessage(event) {
+    event.preventDefault();
+    setContactSubmitting(true);
+    setContactFormError("");
+    setContactFormSuccess("");
+    try {
+      const response = await fetch(`${API_URL}/contact-messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: contactForm.name.trim(),
+          message: contactForm.message.trim(),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not send your message.");
+      setContactForm({ name: "", message: "" });
+      setContactFormSuccess("Thank you. Your message has been received.");
+    } catch (submitError) {
+      setContactFormError(submitError.message || "Could not connect to the server.");
+    } finally {
+      setContactSubmitting(false);
+    }
+  }
+
   return (
     <div className="landing-page">
       <header className="site-header">
-        <a className="site-brand" href="/" onClick={(event) => { event.preventDefault(); onNavigate("/"); }}>
+        <a className="site-brand" href="/" onClick={(event) => { event.preventDefault(); navigateFromMenu("/"); }}>
           <span className="site-brand-mark">
             {logo ? (
               <img src={`${API_URL}/images/logo/${logo.photo_id}/file`} alt="" />
-            ) : <Building2 size={21} />}
+            ) : <img src={apartmentLogo} alt="" />}
           </span>
           <span className="site-brand-copy"><strong>La Grâce</strong><small>APARTMENTS</small></span>
         </a>
-        <nav className="site-nav" aria-label="Main navigation">
-          <a className="site-nav-active" href="#welcome">Home</a>
-          <a href="#property">The property</a>
-          <a href="#gallery">Photos</a>
-          <a href="#videos">Videos</a>
+        <button
+          className="site-nav-toggle"
+          type="button"
+          aria-label={isMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={isMenuOpen}
+          aria-controls="main-navigation"
+          onClick={() => setIsMenuOpen((isOpen) => !isOpen)}
+        >
+          {isMenuOpen ? <X size={20} /> : <Menu size={20} />}
+        </button>
+        <nav
+          className={`site-nav${isMenuOpen ? " site-nav-open" : ""}`}
+          id="main-navigation"
+          aria-label="Main navigation"
+        >
+          <a
+            className={page === "home" ? "site-nav-active" : ""}
+            href="/"
+            onClick={(event) => { event.preventDefault(); navigateFromMenu("/"); }}
+          >Home</a>
+          {page === "home" && (
+            <>
+              <a href="#property" onClick={() => setIsMenuOpen(false)}>The property</a>
+              <a href="#gallery" onClick={() => setIsMenuOpen(false)}>Photos</a>
+              <a href="#videos" onClick={() => setIsMenuOpen(false)}>Videos</a>
+            </>
+          )}
+          <a
+            className={page === "about" ? "site-nav-active" : ""}
+            href="/about"
+            onClick={(event) => { event.preventDefault(); navigateFromMenu("/about"); }}
+          >About</a>
+          <a
+            className={page === "contact" ? "site-nav-active" : ""}
+            href="/contact"
+            onClick={(event) => { event.preventDefault(); navigateFromMenu("/contact"); }}
+          >Contact</a>
           {user ? (
             <>
               {user.role === "owner" && (
-                <button className="site-nav-primary" onClick={() => onNavigate("/dashboard")}>Dashboard <ArrowRight size={15} /></button>
+                <button className="site-nav-primary" onClick={() => navigateFromMenu("/dashboard")}>Dashboard <ArrowRight size={15} /></button>
               )}
-              <button className="site-nav-link site-nav-account" onClick={onSignOut}>Sign out</button>
+              <button className="site-nav-link site-nav-account" onClick={signOutFromMenu}>Sign out</button>
             </>
           ) : (
             <>
-              <button className="site-nav-link" onClick={() => onNavigate("/login")}><LogIn size={15} /> Log in</button>
-              <button className="site-nav-primary" onClick={() => onNavigate("/signup")}><UserPlus size={15} /> Join us</button>
+              <button className="site-nav-link" onClick={() => navigateFromMenu("/login")}><LogIn size={15} /> Log in</button>
+              <button className="site-nav-primary" onClick={() => navigateFromMenu("/signup")}><UserPlus size={15} /> Join us</button>
             </>
           )}
         </nav>
       </header>
 
-      <main>
-        <section className="landing-hero" id="welcome" aria-label="Welcome to La Grâce Apartments">
+      <main className={page === "home" ? undefined : "landing-info-main"}>
+        {page === "about" ? (
+          <section className="info-page about-page">
+            <div className="info-page-hero">
+              <span className="landing-section-eyebrow">About La Grâce Apartments</span>
+              <h1>A welcoming place to feel <em>at home.</em></h1>
+              <p>La Grâce Apartments is a residential community in Kibagabaga, Kigali, created around comfortable spaces and a welcoming everyday experience.</p>
+            </div>
+            <div className="about-story">
+              <div>
+                <span className="landing-section-eyebrow">Our approach</span>
+                <h2>Thoughtful living, with care in the details.</h2>
+              </div>
+              <p>We believe a home should feel comfortable, cared for, and easy to settle into. La Grâce brings together thoughtfully arranged apartments, attentive management, and a community atmosphere that feels welcoming from the start.</p>
+            </div>
+            <div className="about-pillars">
+              <article><span>01</span><h3>Comfort</h3><p>Spaces designed to support the routines and moments of everyday life.</p></article>
+              <article><span>02</span><h3>Care</h3><p>A considerate residential experience for people who call La Grâce home.</p></article>
+              <article><span>03</span><h3>Community</h3><p>A welcoming place to settle in and make your own.</p></article>
+            </div>
+            <a className="landing-cta about-contact-link" href="/contact" onClick={(event) => { event.preventDefault(); navigateFromMenu("/contact"); }}>
+              Get in touch <ArrowRight size={16} />
+            </a>
+          </section>
+        ) : page === "contact" ? (
+          <section className="info-page contact-page">
+            <div className="info-page-hero">
+              <span className="landing-section-eyebrow">Contact La Grâce</span>
+              <h1>Let’s start a <em>conversation.</em></h1>
+              <p>Have a question about La Grâce Apartments? Call us or find our location in Kibagabaga, Kigali.</p>
+            </div>
+            <div className="contact-layout">
+              <div className="contact-details">
+                <a className="contact-card" href="tel:+250788679290">
+                  <span className="contact-card-icon"><Phone size={20} /></span>
+                  <span><small>Call us</small><strong>0788679290</strong><em>Tap to call La Grâce Apartments</em></span>
+                  <ArrowRight size={17} />
+                </a>
+                <a
+                  className="contact-card"
+                  href="https://www.google.com/maps/search/?api=1&query=Kibagabaga%2C%20Kigali%2C%20Rwanda"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <span className="contact-card-icon"><MapPin size={20} /></span>
+                  <span><small>Visit us</small><strong>Kibagabaga, Kigali</strong><em>Open this location in Google Maps</em></span>
+                  <ExternalLink size={17} />
+                </a>
+                <p className="contact-note">For directions, please confirm the exact address with us by phone.</p>
+              </div>
+              <div className="contact-map">
+                <iframe
+                  title="Map of Kibagabaga, Kigali"
+                  src="https://maps.google.com/maps?q=Kibagabaga%2C%20Kigali%2C%20Rwanda&output=embed"
+                  loading="lazy"
+                  referrerPolicy="no-referrer-when-downgrade"
+                  allowFullScreen
+                />
+              </div>
+            </div>
+            <form className="contact-message-form" onSubmit={submitContactMessage}>
+              <div className="contact-form-heading">
+                <span className="landing-section-eyebrow">Send us a message</span>
+                <h2>How can we help?</h2>
+                <p>Leave your name and message. The property owner can review it in the dashboard.</p>
+              </div>
+              <label className="contact-form-field">
+                <span>Your name</span>
+                <input
+                  type="text"
+                  name="name"
+                  autoComplete="name"
+                  maxLength={100}
+                  required
+                  value={contactForm.name}
+                  onChange={(event) => setContactForm((current) => ({ ...current, name: event.target.value }))}
+                  placeholder="Enter your name"
+                />
+              </label>
+              <label className="contact-form-field">
+                <span>Your message</span>
+                <textarea
+                  name="message"
+                  rows={5}
+                  maxLength={5000}
+                  required
+                  value={contactForm.message}
+                  onChange={(event) => setContactForm((current) => ({ ...current, message: event.target.value }))}
+                  placeholder="Write your message here"
+                />
+              </label>
+              {contactFormError && <p className="contact-form-feedback contact-form-error" role="alert">{contactFormError}</p>}
+              {contactFormSuccess && <p className="contact-form-feedback contact-form-success" role="status">{contactFormSuccess}</p>}
+              <div className="contact-form-footer">
+                <p>Replies are saved in the owner dashboard and are not emailed.</p>
+                <button className="landing-cta" type="submit" disabled={contactSubmitting}>
+                  {contactSubmitting ? "Sending..." : "Send message"} <Send size={15} />
+                </button>
+              </div>
+            </form>
+          </section>
+        ) : (
+          <>
+        <section
+          className="landing-hero"
+          id="welcome"
+          aria-label="Welcome to La Grâce Apartments"
+        >
           <div className="landing-hero-copy">
             <span className="landing-eyebrow"><span /> Welcome to La Grâce</span>
             <h1>Find your place<br />to feel at <em>home.</em></h1>
@@ -154,15 +358,19 @@ function LandingPage({ user, notice, onNavigate, onSignOut }) {
                         src={`${API_URL}/videos/slides/${item.id}/file`}
                         aria-label={item.description || item.name}
                         controls
+                        muted
                         playsInline
                         preload="metadata"
                       />
                     ) : (
-                      <img
-                        className="landing-slide-photo"
-                        src={`${API_URL}/images/slides/${item.id}/file`}
-                        alt={item.description || item.name}
-                      />
+                      <>
+                        <img className="landing-slide-backdrop" src={item.src} alt="" aria-hidden="true" />
+                        <img
+                          className="landing-slide-photo"
+                          src={item.src}
+                          alt={item.description || item.name}
+                        />
+                      </>
                     )}
                   </div>
                 ))}
@@ -218,19 +426,19 @@ function LandingPage({ user, notice, onNavigate, onSignOut }) {
             <div className="landing-image-group" key={group.id}>
               <div className="landing-group-title">
                 <h3>{group.title}</h3>
-                <span>{String(images.content.length).padStart(2, "0")} {images.content.length === 1 ? "photo" : "photos"}</span>
+                <span>{String(galleryPhotos.length).padStart(2, "0")} {galleryPhotos.length === 1 ? "photo" : "photos"}</span>
               </div>
-              {images.content.length ? (
+              {galleryPhotos.length ? (
                 <div className="landing-image-grid">
-                  {images[group.id].map((image) => (
-                    <figure key={image.photo_id}>
+                  {galleryPhotos.map((image) => (
+                    <figure key={image.id}>
                       <img
-                        src={`${API_URL}/images/${group.id}/${image.photo_id}/file`}
-                        alt={image.description || image.photo_name}
+                        src={image.src}
+                        alt={image.description || image.name}
                         loading="lazy"
                       />
                       <figcaption>
-                        <strong>{image.photo_name}</strong>
+                        <strong>{image.name}</strong>
                         {image.description && <span>{image.description}</span>}
                       </figcaption>
                     </figure>
@@ -247,14 +455,18 @@ function LandingPage({ user, notice, onNavigate, onSignOut }) {
           <div className="landing-section-heading">
             <div>
               <span className="landing-section-eyebrow">Take a closer look</span>
-              <h2>Property videos.</h2>
+              <h2>{videos.content.length ? "Property videos." : "More to discover at La Grâce."}</h2>
             </div>
-            <p>Watch videos featuring La Grâce and its living spaces.</p>
+            <p>{videos.content.length
+              ? "Watch videos featuring La Grâce and its living spaces."
+              : "Explore the apartment photos and imagine your next chapter in a welcoming community."}</p>
           </div>
           <div className="landing-image-group">
             <div className="landing-group-title">
-              <h3>Thoughtfully made for living</h3>
-              <span>{String(videos.content.length).padStart(2, "0")} {videos.content.length === 1 ? "video" : "videos"}</span>
+              <h3>{videos.content.length ? "Thoughtfully made for living" : "A place to feel at home"}</h3>
+              <span>{videos.content.length
+                ? `${String(videos.content.length).padStart(2, "0")} ${videos.content.length === 1 ? "video" : "videos"}`
+                : "LA GRÂCE APARTMENTS"}</span>
             </div>
             {videos.content.length ? (
               <div className="landing-image-grid">
@@ -264,6 +476,7 @@ function LandingPage({ user, notice, onNavigate, onSignOut }) {
                       src={`${API_URL}/videos/content/${video.video_id}/file`}
                       aria-label={video.description || video.video_name}
                       controls
+                      muted
                       playsInline
                       preload="metadata"
                     />
@@ -275,15 +488,72 @@ function LandingPage({ user, notice, onNavigate, onSignOut }) {
                 ))}
               </div>
             ) : (
-              <div className="landing-empty">Videos for this section will appear here.</div>
+              <div className="landing-video-invite">
+                <span className="landing-video-invite-mark"><Building2 size={26} /></span>
+                <div className="landing-video-invite-copy">
+                  <span>YOUR NEXT CHAPTER</span>
+                  <h4>Picture a place that feels like yours.</h4>
+                  <p>Take a look through our apartment photos, explore the spaces, and discover La Grâce.</p>
+                </div>
+                <div className="landing-video-invite-actions">
+                  <a href="#gallery">Browse apartment photos <ArrowRight size={15} /></a>
+                  <button onClick={() => onNavigate(user?.role === "owner" ? "/dashboard" : "/signup")}>
+                    {user?.role === "owner" ? "Open dashboard" : "Become a resident"} <ArrowRight size={15} />
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </section>
+          </>
+        )}
       </main>
 
       <footer className="landing-footer">
-        <span>© {new Date().getFullYear()} La Grâce Apartments</span>
-        <span>Made for a better place to call home <b>♥</b></span>
+        <div className="landing-footer-cta">
+          <div>
+            <span className="landing-footer-kicker">A place to call your own</span>
+            <h2>Make room for <em>what matters.</em></h2>
+            <p>Discover thoughtful spaces and a warmer way to feel at home.</p>
+          </div>
+          <button
+            className="landing-footer-action"
+            onClick={() => onNavigate(user?.role === "owner" ? "/dashboard" : "/signup")}
+          >
+            {user?.role === "owner" ? "Open dashboard" : "Become a resident"}
+            <ArrowRight size={16} />
+          </button>
+        </div>
+
+        <div className="landing-footer-main">
+          <a className="landing-footer-brand" href="/" onClick={(event) => { event.preventDefault(); navigateFromMenu("/"); }} aria-label="La Grâce Apartments, back to home">
+            <img src={apartmentLogo} alt="" />
+            <span><strong>La Grâce</strong><small>APARTMENTS</small></span>
+          </a>
+          <p>Comfortable spaces, attentive care, and a community made for everyday living.</p>
+          <nav className="landing-footer-nav" aria-label="Footer navigation">
+            <a href="/" onClick={(event) => { event.preventDefault(); navigateFromMenu("/"); }}>Home</a>
+            <a href="/about" onClick={(event) => { event.preventDefault(); navigateFromMenu("/about"); }}>About</a>
+            <a href="/contact" onClick={(event) => { event.preventDefault(); navigateFromMenu("/contact"); }}>Contact</a>
+            {page === "home" && (
+              <>
+                <a href="#property">The property</a>
+                <a href="#gallery">Photos</a>
+                <a href="#videos">Videos</a>
+              </>
+            )}
+          </nav>
+        </div>
+
+        <div className="landing-footer-bottom">
+          <span>© {new Date().getFullYear()} La Grâce Apartments. All rights reserved.</span>
+          {page === "home" ? (
+            <a href="#welcome">Back to top <span aria-hidden="true">↑</span></a>
+          ) : (
+            <a href="#" onClick={(event) => { event.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Back to top <span aria-hidden="true">↑</span></a>
+          )}
+          <span>Made for a better place to call home <b>♥</b></span>
+        </div>
       </footer>
     </div>
   );

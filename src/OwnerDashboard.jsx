@@ -6,15 +6,16 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
-  ClipboardList,
   DoorOpen,
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquare,
   Images,
   Pencil,
   Plus,
   Search,
+  Send,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -43,6 +44,12 @@ function formatFloor(floor) {
 
 function OwnerDashboard({ user, onSignOut }) {
   const [apartments, setApartments] = useState([]);
+  const [contactMessages, setContactMessages] = useState([]);
+  const [contactMessagesLoading, setContactMessagesLoading] = useState(true);
+  const [contactMessagesError, setContactMessagesError] = useState("");
+  const [contactMessagesNotice, setContactMessagesNotice] = useState("");
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [savingReplyId, setSavingReplyId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -71,8 +78,24 @@ function OwnerDashboard({ user, onSignOut }) {
     }
   }
 
+  async function loadContactMessages() {
+    setContactMessagesLoading(true);
+    setContactMessagesError("");
+    try {
+      const response = await fetch(`${API_URL}/contact-messages`, { credentials: "include" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load contact messages.");
+      setContactMessages(data);
+    } catch (loadError) {
+      setContactMessagesError(loadError.message || "Could not connect to the server.");
+    } finally {
+      setContactMessagesLoading(false);
+    }
+  }
+
   useEffect(() => {
     loadApartments();
+    loadContactMessages();
     loadBrandLogo();
   }, []);
 
@@ -188,6 +211,41 @@ function OwnerDashboard({ user, onSignOut }) {
     }
   }
 
+  async function saveContactReply(event, messageId) {
+    event.preventDefault();
+    const reply = (
+      replyDrafts[messageId] ??
+      contactMessages.find((item) => item.message_id === messageId)?.owner_reply ??
+      ""
+    ).trim();
+    setSavingReplyId(messageId);
+    setContactMessagesError("");
+    setContactMessagesNotice("");
+    try {
+      const response = await fetch(`${API_URL}/contact-messages/${messageId}/reply`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reply }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not save your reply.");
+      setContactMessages((current) =>
+        current.map((item) => item.message_id === data.message_id ? data : item),
+      );
+      setReplyDrafts((current) => {
+        const next = { ...current };
+        delete next[messageId];
+        return next;
+      });
+      setContactMessagesNotice("Reply saved in the message inbox.");
+    } catch (saveError) {
+      setContactMessagesError(saveError.message || "Could not save your reply.");
+    } finally {
+      setSavingReplyId("");
+    }
+  }
+
   function updateField(event) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   }
@@ -220,8 +278,8 @@ function OwnerDashboard({ user, onSignOut }) {
           <a className="nav-link active" href="#apartments" onClick={() => setMobileNavOpen(false)}>
             <Building2 size={18} /> <span>Apartments</span><span className="nav-count">{apartments.length}</span>
           </a>
-          <a className="nav-link muted-link" href="#apartments" onClick={() => setMobileNavOpen(false)}>
-            <ClipboardList size={18} /> <span>Residents</span><span className="soon-tag">SOON</span>
+          <a className="nav-link" href="#messages" onClick={() => setMobileNavOpen(false)}>
+            <MessageSquare size={18} /> <span>Messages</span><span className="nav-count">{contactMessages.length}</span>
           </a>
           <button
             className="nav-link media-nav"
@@ -381,6 +439,103 @@ function OwnerDashboard({ user, onSignOut }) {
               </div>
             </div>
             <div className="privacy-note"><Check size={14} /> Apartment details are stored in your PostgreSQL database.</div>
+          </section>
+
+          <section className="listing-section" id="messages">
+            <div className="section-heading">
+              <div>
+                <div className="section-kicker">CONTACT INBOX</div>
+                <h2>Messages <span className="heading-count">{contactMessages.length}</span></h2>
+                <p>Review visitor messages and save your replies.</p>
+              </div>
+              <button className="secondary-button" type="button" onClick={loadContactMessages} disabled={contactMessagesLoading}>
+                {contactMessagesLoading ? "Refreshing..." : "Refresh"}
+              </button>
+            </div>
+
+            {contactMessagesError && (
+              <div className="alert error-alert" role="alert">
+                <span>{contactMessagesError}</span>
+                <button onClick={loadContactMessages}>Try again</button>
+              </div>
+            )}
+            {contactMessagesNotice && <div className="message-notice" role="status">{contactMessagesNotice}</div>}
+            {contactMessagesLoading ? (
+              <div className="empty-state"><div className="spinner" />Loading contact messages...</div>
+            ) : contactMessages.length ? (
+              <div className="table-card owner-message-table-card">
+                <div className="table-scroll owner-message-table-scroll">
+                  <table className="owner-message-table">
+                    <caption className="sr-only">Contact messages and owner replies</caption>
+                    <thead>
+                      <tr><th>FROM</th><th>MESSAGE</th><th>RECEIVED</th><th>STATUS</th><th>YOUR REPLY</th></tr>
+                    </thead>
+                    <tbody>
+                      {contactMessages.map((contactMessage) => {
+                        const replyText = replyDrafts[contactMessage.message_id] ?? contactMessage.owner_reply ?? "";
+                        return (
+                          <tr key={contactMessage.message_id}>
+                            <td>
+                              <div className="owner-message-sender">
+                                <span className="owner-message-avatar"><MessageSquare size={15} /></span>
+                                <strong>{contactMessage.sender_name}</strong>
+                              </div>
+                            </td>
+                            <td><p className="owner-message-body">{contactMessage.message_body}</p></td>
+                            <td>
+                              <time className="owner-message-date" dateTime={contactMessage.created_at}>
+                                {new Date(contactMessage.created_at).toLocaleString()}
+                              </time>
+                            </td>
+                            <td>
+                              <span className={`owner-message-status${contactMessage.owner_reply ? " is-replied" : ""}`}>
+                                <span />{contactMessage.owner_reply ? "Replied" : "Needs reply"}
+                              </span>
+                              {contactMessage.replied_at && (
+                                <small className="owner-message-replied-at">
+                                  Saved {new Date(contactMessage.replied_at).toLocaleDateString()}
+                                </small>
+                              )}
+                            </td>
+                            <td>
+                              <form className="owner-reply-form" onSubmit={(event) => saveContactReply(event, contactMessage.message_id)}>
+                                <label className="sr-only" htmlFor={`reply-${contactMessage.message_id}`}>Reply to {contactMessage.sender_name}</label>
+                                <textarea
+                                  id={`reply-${contactMessage.message_id}`}
+                                  rows={3}
+                                  maxLength={5000}
+                                  required
+                                  value={replyText}
+                                  onChange={(event) => setReplyDrafts((current) => ({
+                                    ...current,
+                                    [contactMessage.message_id]: event.target.value,
+                                  }))}
+                                  placeholder="Write a reply"
+                                />
+                                <button
+                                  className="primary-button"
+                                  type="submit"
+                                  disabled={Boolean(savingReplyId) || !replyText.trim()}
+                                >
+                                  <Send size={14} /> {savingReplyId === contactMessage.message_id ? "Saving..." : "Save"}
+                                </button>
+                              </form>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="owner-message-table-note">Replies are saved in this dashboard and are not emailed to the sender.</div>
+              </div>
+            ) : (
+              <div className="empty-state owner-messages-empty">
+                <span className="empty-icon"><MessageSquare size={22} /></span>
+                <strong>No contact messages yet</strong>
+                <span>Messages submitted from the Contact page will appear here.</span>
+              </div>
+            )}
           </section>
 
           <footer className="page-footer"><span>© {new Date().getFullYear()} La Grâce Apartments</span><span>Made for a better place to call home <span className="footer-heart">♥</span></span></footer>
